@@ -1,6 +1,9 @@
 name: MineDE package build
 
 on:
+  push:
+    paths:
+      - '.github/workflows/minde-package-build.yml'
   workflow_dispatch:
     inputs:
       source_ref:
