@@ -63,8 +63,8 @@ jobs:
               mkdir -p /tmp/minde-src
               cp -a /src/desktop/. /tmp/minde-src/
               sed -i \
-                -e 's|"$startdir/../minelinux-shell-build"|"/tmp/minelinux-shell-build"|g' \
-                -e 's|cmake -S "$startdir"|cmake -S "/tmp/minde-src"|g' \
+                -e "s|\"\$startdir/../minelinux-shell-build\"|\"/tmp/minelinux-shell-build\"|g" \
+                -e "s|cmake -S \"\$startdir\"|cmake -S \"/tmp/minde-src\"|g" \
                 /tmp/minde-src/PKGBUILD
               useradd --create-home --uid 1000 builder
               chown -R builder:builder /tmp/minde-src /out
