@@ -13,7 +13,11 @@ The package endpoints are organized by channel and architecture:
 - Stable (x86_64): `https://minelinux.github.io/MineLinux-Repository/stable/x86_64`
 - Development (x86_64): `https://minelinux.github.io/MineLinux-Repository/development/x86_64`
 
-The current publication workflow targets `x86_64`. Do not advertise other architectures until packages for them are built and tested.
+The current publication workflow targets `x86_64`. The repository now reserves an `aarch64` build profile for future work, but ARM64 publication is disabled and must not be advertised until native build, installation, graphical-session and update qualification pass.
+
+## Source repository layout
+
+Canonical package recipes are under `packages/recipes/<package>/`. Shared build logic belongs under `build/common/`; architecture-specific build profiles belong under `build/<arch>/`. The `aarch64` profile is a reserved planning area only. Generated packages, signed repository databases and checksum manifests are published to the GitHub Pages branch, not committed as build outputs to this source branch. See [the multi-architecture layout policy](docs/MULTIARCH_REPOSITORY_LAYOUT.md).
 
 ## Channels and layout
 
