@@ -132,10 +132,15 @@ jobs:
           cd "$repo"
           package="$(find . -maxdepth 1 -type f -name 'minelinux-shell-[0-9]*-x86_64.pkg.tar.*' -print -quit)"
           test -n "$package"
-          # Loopback pinentry avoids interactive TTY prompts in GitHub Actions.
-          # Empty passphrases support unprotected keys; protected keys use the optional Actions secret.
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$SIGNING_PASSPHRASE" \\
-            --local-user "$SIGNING_KEY_FINGERPRINT" --detach-sign --output "$package.sig" "$package"
+          # Route direct signing and repo-add signing through noninteractive GPG.
+          mkdir -p /tmp/mine-gpg-bin
+          cat > /tmp/mine-gpg-bin/gpg <<'GPG_WRAPPER'
+          #!/usr/bin/env bash
+          exec /usr/bin/gpg --batch --yes --pinentry-mode loopback --passphrase "${SIGNING_PASSPHRASE:-}" "$@"
+          GPG_WRAPPER
+          chmod 700 /tmp/mine-gpg-bin/gpg
+          export PATH="/tmp/mine-gpg-bin:$PATH"
+          gpg --local-user "$SIGNING_KEY_FINGERPRINT" --detach-sign --output "$package.sig" "$package"
           repo-add --sign --key "$SIGNING_KEY_FINGERPRINT" mine-linux-development.db.tar.gz "$package"
           ln -sfn mine-linux-development.db.tar.gz mine-linux-development.db
           ln -sfn mine-linux-development.db.tar.gz.sig mine-linux-development.db.sig
