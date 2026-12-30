@@ -87,7 +87,7 @@ jobs:
           install -d -o builder -g builder /tmp/minde-src/desktop
           install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
           cp -a source/desktop/. /tmp/minde-src/desktop/
-          install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
+          install -m644 packages/recipes/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
           python3 - <<'PY'
           from pathlib import Path
           p = Path("/tmp/minde-src/desktop/CMakeLists.txt")
