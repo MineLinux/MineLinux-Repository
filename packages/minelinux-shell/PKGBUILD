@@ -1,11 +1,11 @@
 pkgname=minelinux-shell
 pkgver=0.7.0
-pkgrel=11
+pkgrel=12
 pkgdesc='MineLinux Qt 6/QML desktop shell and original SDDM greeter theme'
 arch=('x86_64')
 url='https://github.com/MineLinux/Mine-Linux'
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'gtk3' 'labwc' 'foot' 'networkmanager' 'pipewire' 'wireplumber' 'bluez-utils' 'wlr-randr' 'sddm' 'polkit' 'kbd')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'gtk3' 'labwc' 'foot' 'networkmanager' 'pipewire' 'wireplumber' 'bluez-utils' 'wlr-randr' 'sddm' 'polkit' 'kbd')
 makedepends=('cmake' 'ninja')
 source=()
 sha256sums=()
@@ -38,6 +38,11 @@ package() {
         "$pkgdir/usr/share/sddm/themes/minelinux/theme.conf"
     install -Dm644 "$startdir/desktop/sddm-theme/README.md" \
         "$pkgdir/usr/share/doc/minelinux-shell/sddm-theme-README.md"
+
+    install -Dm644 "$startdir/desktop/assets/mine-hotbar.svg" \
+        "$pkgdir/usr/share/minelinux/assets/mine-hotbar.svg"
+    install -Dm644 "$startdir/desktop/assets/mine-panorama.svg" \
+        "$pkgdir/usr/share/backgrounds/minelinux/mine-panorama.svg"
 
     install -d "$pkgdir/etc/sddm.conf.d"
     printf '[Theme]\nCurrent=minelinux\n' > \
