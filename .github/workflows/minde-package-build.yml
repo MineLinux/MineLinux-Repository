@@ -25,11 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out MLR
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
+      # The workflow is hosted in MLR; checking out MLR is unnecessary.
+      # Its Git object format is SHA-256, which actions/checkout currently
+      # initializes as SHA-1 and therefore cannot fetch.
       - name: Check out MineLinux desktop source
         uses: actions/checkout@v4
         with:
@@ -42,24 +40,25 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/package-output"
-          docker run --rm \
-            --volume "${GITHUB_WORKSPACE}/source:/src" \
-            --volume "${GITHUB_WORKSPACE}/package-output:/out" \
-            archlinux:base-devel \
+          docker run --rm \\
+            --volume "${GITHUB_WORKSPACE}/source:/src" \\
+            --volume "${GITHUB_WORKSPACE}/package-output:/out" \\
+            archlinux:base-devel \\
             bash -Eeuo pipefail -c '
-              pacman -Syu --noconfirm --needed \
-                base-devel cmake ninja \
-                qt6-base qt6-declarative qt6-wayland gtk3 \
-                labwc foot networkmanager pipewire wireplumber \
+              pacman -Syu --noconfirm --needed \\
+                base-devel cmake ninja \\
+                qt6-base qt6-declarative qt6-wayland gtk3 \\
+                labwc foot networkmanager pipewire wireplumber \\
                 bluez-utils wlr-randr sddm polkit
               useradd --create-home --uid 1000 builder
               chown -R builder:builder /src /out
               su builder -c "cd /src/desktop && makepkg --syncdeps --noconfirm --cleanbuild"
-              find /src/desktop -maxdepth 1 -type f \
-                -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \;
+              find /src/desktop -maxdepth 1 -type f \\
+                -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \\;
               test -n "$(find /out -maxdepth 1 -type f -name "*.pkg.tar.zst" -print -quit)"
               cd /out
               sha256sum *.pkg.tar.zst > SHA256SUMS
+              sha256sum --check SHA256SUMS
               pacman -Qp --info *.pkg.tar.zst
             '
 
