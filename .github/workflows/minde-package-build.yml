@@ -48,50 +48,55 @@ jobs:
             --volume "${GITHUB_WORKSPACE}/package-output:/out" \
             archlinux:base-devel bash -s <<'ARCH_BUILD'
           set -Eeuo pipefail
+          set -x
 
+          echo "::group::Install build dependencies"
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja \
             qt6-base qt6-declarative qt6-wayland gtk3 \
             labwc foot networkmanager pipewire wireplumber \
-            bluez-utils wlr-randr sddm polkit
+            bluez-utils wlr-randr sddm polkit 2>&1
+          echo "::endgroup::"
 
-          test -f /src/desktop/PKGBUILD
-          test -f /src/desktop/CMakeLists.txt
-          test -f /src/desktop/src/main.cpp
-          test -f /src/desktop/src/ShellBridge.cpp
-          test -f /src/desktop/scripts/mine-update
-          test -f /src/desktop/session/minelinux.desktop
-          test -f /src/desktop/session/autostart
-          test -f /src/desktop/sddm-theme/Main.qml
-          test -f /src/desktop/sddm-theme/metadata.desktop
-          test -f /src/desktop/sddm-theme/theme.conf
-          test -f /src/desktop/sddm-theme/README.md
+          echo "::group::Validate source layout"
+          for required in \
+            /src/desktop/PKGBUILD \
+            /src/desktop/CMakeLists.txt \
+            /src/desktop/src/main.cpp \
+            /src/desktop/src/ShellBridge.cpp \
+            /src/desktop/scripts/mine-update \
+            /src/desktop/session/minelinux.desktop \
+            /src/desktop/session/autostart \
+            /src/desktop/sddm-theme/Main.qml \
+            /src/desktop/sddm-theme/metadata.desktop \
+            /src/desktop/sddm-theme/theme.conf \
+            /src/desktop/sddm-theme/README.md; do
+            test -f "$required" || { echo "Missing required source file: $required"; exit 1; }
+          done
+          echo "::endgroup::"
 
-          # makepkg must run as an unprivileged user.
+          echo "::group::Build package as unprivileged user"
           install -d -o 1000 -g 1000 /tmp/minde-src
           cp -a /src/desktop/. /tmp/minde-src/
           chown -R 1000:1000 /tmp/minde-src /out
           useradd --create-home --uid 1000 builder
+          su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
+          echo "::endgroup::"
 
-          su builder -s /bin/bash -c \
-            'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
-
-          # Ask makepkg for its exact package path instead of assuming a filename.
-          package_path="$(su builder -s /bin/bash -c \
-            'cd /tmp/minde-src && makepkg --packagelist | tail -n 1')"
-          test -n "${package_path}"
-          test -f "${package_path}"
-          cp -v "${package_path}" /out/
-          chown -R 1000:1000 /out
-
+          echo "::group::Collect and validate package"
+          package_path="$(su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --packagelist' | tail -n 1)"
+          printf 'makepkg package path: %s\n' "$package_path"
+          test -n "$package_path"
+          test -f "$package_path"
+          cp -v "$package_path" /out/
           cd /out
           package_file="$(find . -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
-          test -n "${package_file}"
-          sha256sum "${package_file}" > SHA256SUMS
+          test -n "$package_file"
+          sha256sum "$package_file" > SHA256SUMS
           sha256sum --check SHA256SUMS
-          pacman -Qp --info "${package_file}"
-          printf '\nValidated package output:\n'
+          pacman -Qp --info "$package_file"
           ls -lah /out
+          echo "::endgroup::"
           ARCH_BUILD
 
           test -n "$(find "${GITHUB_WORKSPACE}/package-output" -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
