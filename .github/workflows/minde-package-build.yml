@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/minde-package-build.yml'
+      - 'packages/recipes/**'
       - 'packages/minelinux-shell/**'
   workflow_dispatch:
     inputs:
@@ -42,7 +43,7 @@ jobs:
             "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \
             | tar -xz --strip-components=1 -C source
           test -f source/desktop/CMakeLists.txt
-          test -f packages/minelinux-shell/PKGBUILD
+          test -f packages/recipes/minelinux-shell/PKGBUILD
 
       - name: Install build dependencies
         shell: bash
@@ -76,8 +77,8 @@ jobs:
           done
           grep -q 'src/main.cpp' source/desktop/CMakeLists.txt
           grep -q 'tests/service-bridge-test.cpp' source/desktop/CMakeLists.txt
-          grep -q '\$startdir/desktop' packages/minelinux-shell/PKGBUILD
-          if grep -q 'src/main.cpp' packages/minelinux-shell/PKGBUILD; then
+          grep -q '\$startdir/desktop' packages/recipes/minelinux-shell/PKGBUILD
+          if grep -q 'src/main.cpp' packages/recipes/minelinux-shell/PKGBUILD; then
             echo "::error::PKGBUILD must build from the isolated desktop source tree"
             exit 1
           fi
@@ -90,7 +91,7 @@ jobs:
           install -d -o builder -g builder /tmp/minde-src/desktop
           install -d -o builder -g builder "$GITHUB_WORKSPACE/simulation-output"
           cp -a source/desktop/. /tmp/minde-src/desktop/
-          install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
+          install -m644 packages/recipes/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
           python3 - <<'PY'
           from pathlib import Path
           cmake_file = Path("/tmp/minde-src/desktop/CMakeLists.txt")
