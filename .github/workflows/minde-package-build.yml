@@ -52,7 +52,7 @@ jobs:
             base-devel cmake ninja \
             qt6-base qt6-declarative qt6-wayland gtk3 \
             labwc foot networkmanager pipewire wireplumber \
-            bluez-utils wlr-randr sddm polkit
+            bluez-utils wlr-randr sddm polkit kbd
 
       - name: Validate source and packaging layout
         shell: bash
