@@ -67,8 +67,7 @@ jobs:
           test -f /src/desktop/sddm-theme/theme.conf
           test -f /src/desktop/sddm-theme/README.md
 
-          # makepkg must run as an unprivileged user. All PKGBUILD dependencies
-          # are installed above, so dependency resolution needs no sudo.
+          # makepkg must run as an unprivileged user.
           install -d -o 1000 -g 1000 /tmp/minde-src
           cp -a /src/desktop/. /tmp/minde-src/
           chown -R 1000:1000 /tmp/minde-src /out
@@ -77,15 +76,26 @@ jobs:
           su builder -s /bin/bash -c \
             'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
 
-          find /tmp/minde-src -maxdepth 1 -type f \
-            -name 'minelinux-shell-*.pkg.tar.zst' -exec cp -v {} /out/ \;
-          test -n "$(find /out -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
+          # Ask makepkg for its exact package path instead of assuming a filename.
+          package_path="$(su builder -s /bin/bash -c \
+            'cd /tmp/minde-src && makepkg --packagelist | tail -n 1')"
+          test -n "${package_path}"
+          test -f "${package_path}"
+          cp -v "${package_path}" /out/
+          chown -R 1000:1000 /out
 
           cd /out
-          sha256sum *.pkg.tar.zst > SHA256SUMS
+          package_file="$(find . -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
+          test -n "${package_file}"
+          sha256sum "${package_file}" > SHA256SUMS
           sha256sum --check SHA256SUMS
-          pacman -Qp --info ./*.pkg.tar.zst
+          pacman -Qp --info "${package_file}"
+          printf '\nValidated package output:\n'
+          ls -lah /out
           ARCH_BUILD
+
+          test -n "$(find "${GITHUB_WORKSPACE}/package-output" -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
+          test -s "${GITHUB_WORKSPACE}/package-output/SHA256SUMS"
 
       - name: Upload MineDE package build
         uses: actions/upload-artifact@v4
