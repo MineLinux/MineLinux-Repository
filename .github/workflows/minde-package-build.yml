@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/minde-package-build.yml'
+      - 'packages/minelinux-shell/**'
   workflow_dispatch:
     inputs:
       source_ref:
@@ -27,6 +28,9 @@ jobs:
       image: archlinux:base-devel
     timeout-minutes: 45
     steps:
+      - name: Check out MLR packaging files
+        uses: actions/checkout@v4
+
       - name: Download MineLinux desktop source archive
         shell: bash
         env:
@@ -37,8 +41,8 @@ jobs:
           curl --fail --location --retry 3 --retry-delay 5 \
             "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \
             | tar -xz --strip-components=1 -C source
-          test -f source/desktop/PKGBUILD
           test -f source/desktop/CMakeLists.txt
+          test -f packages/minelinux-shell/PKGBUILD
 
       - name: Install build dependencies
         shell: bash
@@ -55,7 +59,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           for required in \
-            source/desktop/PKGBUILD \
+            packages/minelinux-shell/PKGBUILD \
             source/desktop/CMakeLists.txt \
             source/desktop/src/main.cpp \
             source/desktop/src/ShellBridge.cpp \
@@ -77,6 +81,7 @@ jobs:
           install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
           install -d -o builder -g builder /tmp/minde-src
           cp -a source/desktop/. /tmp/minde-src/
+          install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
           # Anchor C++ inputs to the source tree: Qt's executable helper
           # otherwise resolves these relative entries against the build tree.
           python3 - <<'PY'
