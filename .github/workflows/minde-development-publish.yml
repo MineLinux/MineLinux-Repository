@@ -1,0 +1,151 @@
+name: MineDE development repository publishing
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: MineLinux source branch, tag, or commit
+        required: true
+        default: archiso-integration
+        type: string
+      confirm_development_publish:
+        description: Type PUBLISH-DEVELOPMENT to authorize publishing
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mine-repository-development-x86_64
+  cancel-in-progress: false
+
+jobs:
+  build-sign-publish:
+    name: Build, sign and publish development package
+    if: ${{ inputs.confirm_development_publish == 'PUBLISH-DEVELOPMENT' }}
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 60
+    env:
+      GNUPGHOME: /tmp/mine-repo-gnupg
+      SIGNING_KEY: ${{ secrets.MINE_REPOSITORY_SIGNING_KEY }}
+      SIGNING_KEY_FINGERPRINT: ${{ vars.MINE_REPOSITORY_SIGNING_FINGERPRINT }}
+    steps:
+      - name: Check out package recipe
+        uses: actions/checkout@v4
+
+      - name: Validate signing configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$SIGNING_KEY" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_KEY secret"; exit 1; }
+          test -n "$SIGNING_KEY_FINGERPRINT" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_FINGERPRINT repository variable"; exit 1; }
+          [[ "$SIGNING_KEY_FINGERPRINT" =~ ^[A-Fa-f0-9]{40,64}$ ]] || { echo "::error::Fingerprint must be a 40- or 64-character hex fingerprint"; exit 1; }
+
+      - name: Install build and repository tools
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja git curl gnupg pacman-contrib \
+            qt6-base qt6-declarative qt6-wayland gtk3 \
+            labwc foot networkmanager pipewire wireplumber \
+            bluez-utils wlr-randr sddm polkit
+
+      - name: Download and validate MineLinux source
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p source
+          curl --fail --location --retry 3 --retry-delay 5 \
+            "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \
+            | tar -xz --strip-components=1 -C source
+          for required in \
+            source/desktop/CMakeLists.txt source/desktop/src/main.cpp \
+            source/desktop/src/ShellBridge.cpp source/desktop/src/ShellBridge.h \
+            source/desktop/tests/service-bridge-test.cpp \
+            source/desktop/scripts/mine-update source/desktop/session/minelinux.desktop \
+            source/desktop/session/autostart source/desktop/sddm-theme/Main.qml \
+            source/desktop/sddm-theme/metadata.desktop source/desktop/sddm-theme/theme.conf \
+            source/desktop/sddm-theme/README.md source/desktop/assets/README.md; do
+            test -f "$required" || { echo "::error::Missing source: $required"; exit 1; }
+          done
+
+      - name: Build MineDE package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          useradd --create-home --uid 1000 builder
+          install -d -o builder -g builder /tmp/minde-src/desktop
+          install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
+          cp -a source/desktop/. /tmp/minde-src/desktop/
+          install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("/tmp/minde-src/desktop/CMakeLists.txt")
+          s = p.read_text()
+          replacements = {
+              "    src/main.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp",
+              "    src/ShellBridge.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/ShellBridge.cpp",
+              "    src/ShellBridge.h": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/ShellBridge.h",
+              "    tests/service-bridge-test.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/tests/service-bridge-test.cpp",
+          }
+          for old, new in replacements.items():
+              if old not in s:
+                  raise SystemExit(f"Expected CMake entry not found: {old.strip()}")
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+          chown -R builder:builder /tmp/minde-src "$GITHUB_WORKSPACE/package-output"
+          su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
+          package="$(find /tmp/minde-src -maxdepth 1 -type f -name 'minelinux-shell-[0-9]*-x86_64.pkg.tar.*' -print -quit)"
+          test -n "$package"
+          cp "$package" "$GITHUB_WORKSPACE/package-output/"
+          chown -R builder:builder "$GITHUB_WORKSPACE/package-output"
+
+      - name: Import and verify official signing key
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install -d -m700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          actual="$(gpg --batch --with-colons --fingerprint | awk -F: '$1=="fpr" {print toupper($10); exit}')"
+          expected="$(printf '%s' "$SIGNING_KEY_FINGERPRINT" | tr '[:lower:]' '[:upper:]')"
+          test -n "$actual"
+          test "$actual" = "$expected" || { echo "::error::Imported key fingerprint does not match configured official fingerprint"; exit 1; }
+          printf 'Verified signing key fingerprint: %s\n' "$actual"
+
+      - name: Sign package and create signed development repository database
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          repo="$GITHUB_WORKSPACE/repository/development/x86_64"
+          install -d "$repo"
+          cp "$GITHUB_WORKSPACE"/package-output/minelinux-shell-[0-9]*-x86_64.pkg.tar.* "$repo/"
+          cd "$repo"
+          package="$(find . -maxdepth 1 -type f -name 'minelinux-shell-[0-9]*-x86_64.pkg.tar.*' -print -quit)"
+          test -n "$package"
+          gpg --batch --yes --local-user "$SIGNING_KEY_FINGERPRINT" --detach-sign --output "$package.sig" "$package"
+          repo-add --sign --key "$SIGNING_KEY_FINGERPRINT" mine-linux-development.db.tar.gz "$package"
+          ln -sfn mine-linux-development.db.tar.gz mine-linux-development.db
+          ln -sfn mine-linux-development.db.tar.gz.sig mine-linux-development.db.sig
+          sha256sum "$package" "$package.sig" mine-linux-development.db.tar.gz mine-linux-development.db.tar.gz.sig > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          gpg --batch --verify "$package.sig" "$package"
+          gpg --batch --verify mine-linux-development.db.tar.gz.sig mine-linux-development.db.tar.gz
+          pacman -Qp --info "$package"
+
+      - name: Preserve existing Pages content and publish development channel only
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: repository
+          destination_dir: development/x86_64
+          keep_files: true
+          enable_jekyll: false
+          commit_message: "publish: MineDE development package ${{ inputs.source_ref }}"
+
