@@ -55,19 +55,21 @@ jobs:
                 qt6-base qt6-declarative qt6-wayland gtk3 \
                 labwc foot networkmanager pipewire wireplumber \
                 bluez-utils wlr-randr sddm polkit
+              test -f /src/desktop/PKGBUILD
               test -f /src/desktop/src/main.cpp
               test -f /src/desktop/src/ShellBridge.cpp
-              # makepkg's startdir resolution in this container pointed CMake
-              # at /src rather than the PKGBUILD directory. Pin paths in the
-              # disposable build copy; the upstream source repository is untouched.
+              # Build from a writable, isolated copy. Keep the upstream archive
+              # mount immutable and avoid editing files under the bind mount.
+              mkdir -p /tmp/minde-src
+              cp -a /src/desktop/. /tmp/minde-src/
               sed -i \
                 -e 's|"$startdir/../minelinux-shell-build"|"/tmp/minelinux-shell-build"|g' \
-                -e 's|cmake -S "$startdir"|cmake -S "/src/desktop"|g' \
-                /src/desktop/PKGBUILD
+                -e 's|cmake -S "$startdir"|cmake -S "/tmp/minde-src"|g' \
+                /tmp/minde-src/PKGBUILD
               useradd --create-home --uid 1000 builder
-              chown -R builder:builder /src /out
-              su builder -c "cd /src/desktop && makepkg --syncdeps --noconfirm --cleanbuild"
-              find /src/desktop -maxdepth 1 -type f \
+              chown -R builder:builder /tmp/minde-src /out
+              su builder -c "cd /tmp/minde-src && makepkg --syncdeps --noconfirm --cleanbuild"
+              find /tmp/minde-src -maxdepth 1 -type f \
                 -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \;
               test -n "$(find /out -maxdepth 1 -type f -name "*.pkg.tar.zst" -print -quit)"
               cd /out
