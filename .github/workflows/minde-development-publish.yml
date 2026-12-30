@@ -32,6 +32,7 @@ jobs:
       GNUPGHOME: /tmp/mine-repo-gnupg
       SIGNING_KEY: ${{ secrets.MINE_REPOSITORY_SIGNING_KEY }}
       SIGNING_KEY_FINGERPRINT: ${{ vars.MINE_REPOSITORY_SIGNING_FINGERPRINT }}
+      SIGNING_PASSPHRASE: ${{ secrets.MINE_REPOSITORY_SIGNING_PASSPHRASE }}
     steps:
       - name: Check out package recipe
         uses: actions/checkout@v4
@@ -131,7 +132,10 @@ jobs:
           cd "$repo"
           package="$(find . -maxdepth 1 -type f -name 'minelinux-shell-[0-9]*-x86_64.pkg.tar.*' -print -quit)"
           test -n "$package"
-          gpg --batch --yes --local-user "$SIGNING_KEY_FINGERPRINT" --detach-sign --output "$package.sig" "$package"
+          # Loopback pinentry avoids interactive TTY prompts in GitHub Actions.
+          # Empty passphrases support unprotected keys; protected keys use the optional Actions secret.
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$SIGNING_PASSPHRASE" \\
+            --local-user "$SIGNING_KEY_FINGERPRINT" --detach-sign --output "$package.sig" "$package"
           repo-add --sign --key "$SIGNING_KEY_FINGERPRINT" mine-linux-development.db.tar.gz "$package"
           ln -sfn mine-linux-development.db.tar.gz mine-linux-development.db
           ln -sfn mine-linux-development.db.tar.gz.sig mine-linux-development.db.sig
