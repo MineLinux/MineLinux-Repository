@@ -129,6 +129,8 @@ jobs:
           grep -q '/usr/bin/mine-update' PACKAGE-FILES.txt
           grep -q '/usr/share/wayland-sessions/minelinux.desktop' PACKAGE-FILES.txt
           grep -q '/usr/share/sddm/themes/minelinux/Main.qml' PACKAGE-FILES.txt
+grep -q '/usr/share/minelinux/assets/mine-hotbar.svg' PACKAGE-FILES.txt
+grep -q '/usr/share/backgrounds/minelinux/mine-panorama.svg' PACKAGE-FILES.txt
           test -s SHA256SUMS
 
       - name: Preserve simulation result for gated artifact job
