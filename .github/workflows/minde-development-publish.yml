@@ -151,6 +151,16 @@ jobs:
           gpg --batch --verify mine-linux-development.db.tar.gz.sig mine-linux-development.db.tar.gz
           pacman -Qp --info "$package"
 
+      - name: Configure GitHub-compatible SHA-1 object format for Pages publishing
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # GitHub repositories use SHA-1 object IDs. Newer Git versions may
+          # default newly initialized repositories to SHA-256, which GitHub
+          # cannot accept when the Pages action creates its publishing clone.
+          git config --global init.defaultObjectFormat sha1
+          test "$(git config --global --get init.defaultObjectFormat)" = sha1
+
       - name: Preserve existing Pages content and publish development channel only
         uses: peaceiris/actions-gh-pages@v4
         with:
