@@ -7,6 +7,10 @@ url='https://github.com/MineLinux/Mine-Linux'
 license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'gtk3' 'labwc' 'foot' 'networkmanager' 'pipewire' 'wireplumber' 'bluez-utils' 'wlr-randr' 'sddm' 'polkit')
 makedepends=('cmake' 'ninja')
+
+# Keep makepkg's disposable source directory separate from the desktop's
+# real C++ source directory named src/.
+srcdir="$startdir/.makepkg-src"
 source=()
 sha256sums=()
 
