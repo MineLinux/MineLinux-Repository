@@ -14,7 +14,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mine-repository-development-x86_64
@@ -148,4 +148,3 @@ jobs:
           keep_files: true
           enable_jekyll: false
           commit_message: "publish: MineDE development package ${{ inputs.source_ref }}"
-
