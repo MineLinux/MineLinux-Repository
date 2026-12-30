@@ -25,15 +25,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # The workflow is hosted in MLR; checking out MLR is unnecessary.
-      # Its Git object format is SHA-256, which actions/checkout currently
-      # initializes as SHA-1 and therefore cannot fetch.
-      - name: Check out MineLinux desktop source
-        uses: actions/checkout@v4
-        with:
-          repository: MineLinux/Mine-Linux
-          ref: ${{ inputs.source_ref || 'archiso-integration' }}
-          path: source
+      # GitHub checkout currently initializes SHA-1 object databases.
+      # Both MineLinux repositories use SHA-256 Git object formats, so fetch
+      # the source archive instead of using git fetch/actions checkout.
+      - name: Download MineLinux desktop source archive
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref || 'archiso-integration' }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p source
+          curl --fail --location --retry 3 --retry-delay 5 \\
+            "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \\
+            | tar -xz --strip-components=1 -C source
+          test -f source/desktop/PKGBUILD
 
       - name: Build package in clean Arch environment
         shell: bash
