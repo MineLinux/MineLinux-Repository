@@ -43,6 +43,7 @@ jobs:
           set -Eeuo pipefail
           test -n "$SIGNING_KEY" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_KEY secret"; exit 1; }
           test -n "$SIGNING_KEY_FINGERPRINT" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_FINGERPRINT repository variable"; exit 1; }
+          test -n "$SIGNING_PASSPHRASE" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_PASSPHRASE Actions secret. The imported signing key requires a passphrase; add it under Settings > Secrets and variables > Actions."; exit 1; }
           SIGNING_KEY_FINGERPRINT="$(printf '%s' "$SIGNING_KEY_FINGERPRINT" | tr -d '[:space:]')"
           [[ "$SIGNING_KEY_FINGERPRINT" =~ ^[A-Fa-f0-9]{40,64}$ ]] || { echo "::error::Fingerprint must be a 40- or 64-character hex fingerprint (whitespace is trimmed)"; exit 1; }
           echo "SIGNING_KEY_FINGERPRINT=$SIGNING_KEY_FINGERPRINT" >> "$GITHUB_ENV"
