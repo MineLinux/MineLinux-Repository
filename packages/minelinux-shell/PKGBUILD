@@ -7,10 +7,6 @@ url='https://github.com/MineLinux/Mine-Linux'
 license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'gtk3' 'labwc' 'foot' 'networkmanager' 'pipewire' 'wireplumber' 'bluez-utils' 'wlr-randr' 'sddm' 'polkit')
 makedepends=('cmake' 'ninja')
-
-# Keep makepkg's disposable source directory separate from the desktop's
-# real C++ source directory named src/.
-srcdir="$startdir/.makepkg-src"
 source=()
 sha256sums=()
 
@@ -19,20 +15,20 @@ prepare() {
 }
 
 build() {
-    cmake -S "$startdir" -B "$startdir/../minelinux-shell-build" \
+    cmake -S "$startdir/desktop" -B "$startdir/../minelinux-shell-build" \
         -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
     cmake --build "$startdir/../minelinux-shell-build"
 }
 
 package() {
     DESTDIR="$pkgdir" cmake --install "$startdir/../minelinux-shell-build"
-    install -Dm755 "$startdir/scripts/mine-update" "$pkgdir/usr/bin/mine-update"
-    install -Dm644 "$startdir/session/minelinux.desktop" \
+    install -Dm755 "$startdir/desktop/scripts/mine-update" "$pkgdir/usr/bin/mine-update"
+    install -Dm644 "$startdir/desktop/session/minelinux.desktop" \
         "$pkgdir/usr/share/wayland-sessions/minelinux.desktop"
-    install -Dm755 "$startdir/session/autostart" \
+    install -Dm755 "$startdir/desktop/session/autostart" \
         "$pkgdir/etc/xdg/labwc/autostart"
 
-    install -Dm644 "$startdir/sddm-theme/Main.qml" \
+    install -Dm644 "$startdir/desktop/sddm-theme/Main.qml" \
         "$pkgdir/usr/share/sddm/themes/minelinux/Main.qml"
     install -Dm644 "$startdir/sddm-theme/metadata.desktop" \
         "$pkgdir/usr/share/sddm/themes/minelinux/metadata.desktop"
