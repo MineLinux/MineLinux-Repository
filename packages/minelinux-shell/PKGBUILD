@@ -1,6 +1,6 @@
 pkgname=minelinux-shell
 pkgver=0.7.0
-pkgrel=9
+pkgrel=10
 pkgdesc='MineLinux Qt 6/QML desktop shell and original SDDM greeter theme'
 arch=('x86_64')
 url='https://github.com/MineLinux/Mine-Linux'
