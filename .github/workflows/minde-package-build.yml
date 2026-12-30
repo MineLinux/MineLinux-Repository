@@ -25,9 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # GitHub checkout currently initializes SHA-1 object databases.
-      # Both MineLinux repositories use SHA-256 Git object formats, so fetch
-      # the source archive instead of using git fetch/actions checkout.
       - name: Download MineLinux desktop source archive
         shell: bash
         env:
@@ -39,44 +36,56 @@ jobs:
             "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \
             | tar -xz --strip-components=1 -C source
           test -f source/desktop/PKGBUILD
+          test -f source/desktop/CMakeLists.txt
 
-      - name: Build package in clean Arch environment
+      - name: Build and validate package in clean Arch environment
         shell: bash
         run: |
           set -Eeuo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/package-output"
           docker run --rm \
-            --volume "${GITHUB_WORKSPACE}/source:/src" \
+            --volume "${GITHUB_WORKSPACE}/source:/src:ro" \
             --volume "${GITHUB_WORKSPACE}/package-output:/out" \
-            archlinux:base-devel \
-            bash -Eeuo pipefail -c '
-              pacman -Syu --noconfirm --needed \
-                base-devel cmake ninja \
-                qt6-base qt6-declarative qt6-wayland gtk3 \
-                labwc foot networkmanager pipewire wireplumber \
-                bluez-utils wlr-randr sddm polkit
-              test -f /src/desktop/PKGBUILD
-              test -f /src/desktop/src/main.cpp
-              test -f /src/desktop/src/ShellBridge.cpp
-              # Build from a writable, isolated copy. Keep the upstream archive
-              # mount immutable and avoid editing files under the bind mount.
-              mkdir -p /tmp/minde-src
-              cp -a /src/desktop/. /tmp/minde-src/
-              sed -i \
-                -e "s|\"\$startdir/../minelinux-shell-build\"|\"/tmp/minelinux-shell-build\"|g" \
-                -e "s|cmake -S \"\$startdir\"|cmake -S \"/tmp/minde-src\"|g" \
-                /tmp/minde-src/PKGBUILD
-              useradd --create-home --uid 1000 builder
-              chown -R builder:builder /tmp/minde-src /out
-              su builder -c "cd /tmp/minde-src && makepkg --syncdeps --noconfirm --cleanbuild"
-              find /tmp/minde-src -maxdepth 1 -type f \
-                -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \;
-              test -n "$(find /out -maxdepth 1 -type f -name "*.pkg.tar.zst" -print -quit)"
-              cd /out
-              sha256sum *.pkg.tar.zst > SHA256SUMS
-              sha256sum --check SHA256SUMS
-              pacman -Qp --info *.pkg.tar.zst
-            '
+            archlinux:base-devel bash -s <<'ARCH_BUILD'
+          set -Eeuo pipefail
+
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja \
+            qt6-base qt6-declarative qt6-wayland gtk3 \
+            labwc foot networkmanager pipewire wireplumber \
+            bluez-utils wlr-randr sddm polkit
+
+          test -f /src/desktop/PKGBUILD
+          test -f /src/desktop/CMakeLists.txt
+          test -f /src/desktop/src/main.cpp
+          test -f /src/desktop/src/ShellBridge.cpp
+          test -f /src/desktop/scripts/mine-update
+          test -f /src/desktop/session/minelinux.desktop
+          test -f /src/desktop/session/autostart
+          test -f /src/desktop/sddm-theme/Main.qml
+          test -f /src/desktop/sddm-theme/metadata.desktop
+          test -f /src/desktop/sddm-theme/theme.conf
+          test -f /src/desktop/sddm-theme/README.md
+
+          # makepkg must run as an unprivileged user. All PKGBUILD dependencies
+          # are installed above, so dependency resolution needs no sudo.
+          install -d -o 1000 -g 1000 /tmp/minde-src
+          cp -a /src/desktop/. /tmp/minde-src/
+          chown -R 1000:1000 /tmp/minde-src /out
+          useradd --create-home --uid 1000 builder
+
+          su builder -s /bin/bash -c \
+            'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
+
+          find /tmp/minde-src -maxdepth 1 -type f \
+            -name 'minelinux-shell-*.pkg.tar.zst' -exec cp -v {} /out/ \;
+          test -n "$(find /out -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
+
+          cd /out
+          sha256sum *.pkg.tar.zst > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          pacman -Qp --info ./*.pkg.tar.zst
+          ARCH_BUILD
 
       - name: Upload MineDE package build
         uses: actions/upload-artifact@v4
