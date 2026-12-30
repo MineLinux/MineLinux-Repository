@@ -35,8 +35,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p source
-          curl --fail --location --retry 3 --retry-delay 5 \\
-            "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \\
+          curl --fail --location --retry 3 --retry-delay 5 \
+            "https://codeload.github.com/MineLinux/Mine-Linux/tar.gz/${SOURCE_REF}" \
             | tar -xz --strip-components=1 -C source
           test -f source/desktop/PKGBUILD
 
@@ -45,21 +45,21 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/package-output"
-          docker run --rm \\
-            --volume "${GITHUB_WORKSPACE}/source:/src" \\
-            --volume "${GITHUB_WORKSPACE}/package-output:/out" \\
-            archlinux:base-devel \\
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}/source:/src" \
+            --volume "${GITHUB_WORKSPACE}/package-output:/out" \
+            archlinux:base-devel \
             bash -Eeuo pipefail -c '
-              pacman -Syu --noconfirm --needed \\
-                base-devel cmake ninja \\
-                qt6-base qt6-declarative qt6-wayland gtk3 \\
-                labwc foot networkmanager pipewire wireplumber \\
+              pacman -Syu --noconfirm --needed \
+                base-devel cmake ninja \
+                qt6-base qt6-declarative qt6-wayland gtk3 \
+                labwc foot networkmanager pipewire wireplumber \
                 bluez-utils wlr-randr sddm polkit
               useradd --create-home --uid 1000 builder
               chown -R builder:builder /src /out
               su builder -c "cd /src/desktop && makepkg --syncdeps --noconfirm --cleanbuild"
-              find /src/desktop -maxdepth 1 -type f \\
-                -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \\;
+              find /src/desktop -maxdepth 1 -type f \
+                -name "minelinux-shell-*.pkg.tar.zst" -exec cp -v {} /out/ \;
               test -n "$(find /out -maxdepth 1 -type f -name "*.pkg.tar.zst" -print -quit)"
               cd /out
               sha256sum *.pkg.tar.zst > SHA256SUMS
