@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build MineDE Arch package
+  simulation:
+    name: Arch build simulation and package validation
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -54,45 +54,43 @@ jobs:
             labwc foot networkmanager pipewire wireplumber \
             bluez-utils wlr-randr sddm polkit
 
-      - name: Validate source layout
+      - name: Validate source and packaging layout
         shell: bash
         run: |
           set -Eeuo pipefail
           for required in \
-            packages/minelinux-shell/PKGBUILD \
             source/desktop/CMakeLists.txt \
             source/desktop/src/main.cpp \
             source/desktop/src/ShellBridge.cpp \
+            source/desktop/src/ShellBridge.h \
+            source/desktop/tests/service-bridge-test.cpp \
             source/desktop/scripts/mine-update \
             source/desktop/session/minelinux.desktop \
             source/desktop/session/autostart \
             source/desktop/sddm-theme/Main.qml \
             source/desktop/sddm-theme/metadata.desktop \
             source/desktop/sddm-theme/theme.conf \
-            source/desktop/sddm-theme/README.md; do
-            test -f "$required" || { echo "Missing required source file: $required"; exit 1; }
+            source/desktop/sddm-theme/README.md \
+            source/desktop/assets/README.md; do
+            test -f "$required" || { echo "::error::Missing source: $required"; exit 1; }
           done
+          grep -q 'src/main.cpp' source/desktop/CMakeLists.txt
+          grep -q 'tests/service-bridge-test.cpp' source/desktop/CMakeLists.txt
+          grep -q '\$startdir/desktop' packages/minelinux-shell/PKGBUILD
+          if grep -q 'src/main.cpp' packages/minelinux-shell/PKGBUILD; then
+            echo "::error::PKGBUILD must build from the isolated desktop source tree"
+            exit 1
+          fi
 
-      - name: Build MineDE package
+      - name: Build package in isolated makepkg workspace
         shell: bash
         run: |
           set -Eeuo pipefail
           useradd --create-home --uid 1000 builder
-          install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
           install -d -o builder -g builder /tmp/minde-src/desktop
+          install -d -o builder -g builder "$GITHUB_WORKSPACE/simulation-output"
           cp -a source/desktop/. /tmp/minde-src/desktop/
-          # Verify the staged tree before makepkg can alter its working directories.
-          for required in CMakeLists.txt src/main.cpp src/ShellBridge.cpp src/ShellBridge.h tests/service-bridge-test.cpp; do
-            if [[ ! -f "/tmp/minde-src/desktop/$required" ]]; then
-              echo "::error::Staged desktop source is missing: $required"
-              echo "Staged source tree:"
-              find /tmp/minde-src -maxdepth 4 -type f -print | sort
-              exit 1
-            fi
-          done
           install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
-          # Anchor C++ inputs to the source tree: Qt's executable helper
-          # otherwise resolves these relative entries against the build tree.
           python3 - <<'PY'
           from pathlib import Path
           cmake_file = Path("/tmp/minde-src/desktop/CMakeLists.txt")
@@ -105,32 +103,69 @@ jobs:
           }
           for old, new in replacements.items():
               if old not in content:
-                  raise SystemExit(f"Expected CMake source entry not found: {old.strip()}")
+                  raise SystemExit(f"Expected CMake entry not found: {old.strip()}")
               content = content.replace(old, new, 1)
           cmake_file.write_text(content)
           PY
-          chown -R builder:builder /tmp/minde-src
+          chown -R builder:builder /tmp/minde-src "$GITHUB_WORKSPACE/simulation-output"
           su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
           package_path="$(su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --packagelist' | tail -n 1)"
-          printf 'Package path: %s\n' "$package_path"
           test -n "$package_path"
           test -f "$package_path"
-          cp -v "$package_path" "$GITHUB_WORKSPACE/package-output/"
-          chown -R builder:builder "$GITHUB_WORKSPACE/package-output"
+          cp -v "$package_path" "$GITHUB_WORKSPACE/simulation-output/"
+          chown -R builder:builder "$GITHUB_WORKSPACE/simulation-output"
 
-      - name: Verify package metadata and SHA-256
+      - name: Validate built package and SHA-256
         shell: bash
         run: |
           set -Eeuo pipefail
-          cd "$GITHUB_WORKSPACE/package-output"
+          cd "$GITHUB_WORKSPACE/simulation-output"
           package_file="$(find . -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
           test -n "$package_file"
           sha256sum "$package_file" > SHA256SUMS
           sha256sum --check SHA256SUMS
           pacman -Qp --info "$package_file"
-          ls -lah
+          pacman -Qp --list "$package_file" | tee PACKAGE-FILES.txt
+          grep -q '/usr/bin/mine-update' PACKAGE-FILES.txt
+          grep -q '/usr/share/wayland-sessions/minelinux.desktop' PACKAGE-FILES.txt
+          grep -q '/usr/share/sddm/themes/minelinux/Main.qml' PACKAGE-FILES.txt
+          test -s SHA256SUMS
 
-      - name: Upload MineDE package build
+      - name: Preserve simulation result for gated artifact job
+        uses: actions/upload-artifact@v4
+        with:
+          name: minde-simulation-package
+          path: simulation-output/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-build-artifact:
+    name: Promote validated simulation package
+    needs: simulation
+    if: ${{ needs.simulation.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download validated simulation output
+        uses: actions/download-artifact@v4
+        with:
+          name: minde-simulation-package
+          path: package-output
+
+      - name: Re-verify package checksum and metadata
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd package-output
+          sha256sum --check SHA256SUMS
+          package_file="$(find . -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
+          test -n "$package_file"
+          test -s PACKAGE-FILES.txt
+          grep -q '/usr/bin/mine-update' PACKAGE-FILES.txt
+          printf 'Validated package: %s\n' "$package_file"
+          cat SHA256SUMS
+
+      - name: Upload validated MineDE package artifact
         uses: actions/upload-artifact@v4
         with:
           name: minde-arch-package
