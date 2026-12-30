@@ -77,6 +77,24 @@ jobs:
           install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
           install -d -o builder -g builder /tmp/minde-src
           cp -a source/desktop/. /tmp/minde-src/
+          # Anchor C++ inputs to the source tree: Qt's executable helper
+          # otherwise resolves these relative entries against the build tree.
+          python3 - <<'PY'
+          from pathlib import Path
+          cmake_file = Path("/tmp/minde-src/CMakeLists.txt")
+          content = cmake_file.read_text()
+          replacements = {
+              "    src/main.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp",
+              "    src/ShellBridge.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/ShellBridge.cpp",
+              "    src/ShellBridge.h": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/ShellBridge.h",
+              "    tests/service-bridge-test.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/tests/service-bridge-test.cpp",
+          }
+          for old, new in replacements.items():
+              if old not in content:
+                  raise SystemExit(f"Expected CMake source entry not found: {old.strip()}")
+              content = content.replace(old, new, 1)
+          cmake_file.write_text(content)
+          PY
           chown -R builder:builder /tmp/minde-src
           su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
           package_path="$(su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --packagelist' | tail -n 1)"
