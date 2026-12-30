@@ -1,6 +1,6 @@
 pkgname=minelinux-shell
 pkgver=0.7.0
-pkgrel=6
+pkgrel=7
 pkgdesc='MineLinux Qt 6/QML desktop shell and original SDDM greeter theme'
 arch=('x86_64')
 url='https://github.com/MineLinux/Mine-Linux'
@@ -23,6 +23,8 @@ build() {
 package() {
     DESTDIR="$pkgdir" cmake --install "$startdir/../minelinux-shell-build"
     install -Dm755 "$startdir/desktop/scripts/mine-update" "$pkgdir/usr/bin/mine-update"
+    install -Dm755 "$startdir/desktop/scripts/apply-welcome-settings" "$pkgdir/usr/lib/minelinux/apply-welcome-settings"
+    install -Dm644 "$startdir/desktop/polkit/org.minelinux.apply-welcome-settings.policy" "$pkgdir/usr/share/polkit-1/actions/org.minelinux.apply-welcome-settings.policy"
     install -Dm644 "$startdir/desktop/session/minelinux.desktop" \
         "$pkgdir/usr/share/wayland-sessions/minelinux.desktop"
     install -Dm755 "$startdir/desktop/session/autostart" \
