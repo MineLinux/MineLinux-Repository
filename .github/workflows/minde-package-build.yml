@@ -79,14 +79,14 @@ jobs:
           set -Eeuo pipefail
           useradd --create-home --uid 1000 builder
           install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
-          install -d -o builder -g builder /tmp/minde-src
-          cp -a source/desktop/. /tmp/minde-src/
+          install -d -o builder -g builder /tmp/minde-src/desktop
+          cp -a source/desktop/. /tmp/minde-src/desktop/
           # Verify the staged tree before makepkg can alter its working directories.
           for required in CMakeLists.txt src/main.cpp src/ShellBridge.cpp src/ShellBridge.h tests/service-bridge-test.cpp; do
-            if [[ ! -f "/tmp/minde-src/$required" ]]; then
+            if [[ ! -f "/tmp/minde-src/desktop/$required" ]]; then
               echo "::error::Staged desktop source is missing: $required"
               echo "Staged source tree:"
-              find /tmp/minde-src -maxdepth 3 -type f -print | sort
+              find /tmp/minde-src -maxdepth 4 -type f -print | sort
               exit 1
             fi
           done
@@ -95,7 +95,7 @@ jobs:
           # otherwise resolves these relative entries against the build tree.
           python3 - <<'PY'
           from pathlib import Path
-          cmake_file = Path("/tmp/minde-src/CMakeLists.txt")
+          cmake_file = Path("/tmp/minde-src/desktop/CMakeLists.txt")
           content = cmake_file.read_text()
           replacements = {
               "    src/main.cpp": "    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp",
