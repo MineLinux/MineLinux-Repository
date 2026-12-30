@@ -109,7 +109,7 @@ jobs:
           PY
           chown -R builder:builder /tmp/minde-src "$GITHUB_WORKSPACE/simulation-output"
           su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
-          package_path="$(su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --packagelist' | tail -n 1)"
+          package_path="$(find /tmp/minde-src -maxdepth 1 -type f -name 'minelinux-shell-[0-9]*-x86_64.pkg.tar.*' -print -quit)"
           test -n "$package_path"
           test -f "$package_path"
           cp -v "$package_path" "$GITHUB_WORKSPACE/simulation-output/"
