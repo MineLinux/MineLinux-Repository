@@ -30,11 +30,11 @@ package() {
 
     install -Dm644 "$startdir/desktop/sddm-theme/Main.qml" \
         "$pkgdir/usr/share/sddm/themes/minelinux/Main.qml"
-    install -Dm644 "$startdir/sddm-theme/metadata.desktop" \
+    install -Dm644 "$startdir/desktop/sddm-theme/metadata.desktop" \
         "$pkgdir/usr/share/sddm/themes/minelinux/metadata.desktop"
-    install -Dm644 "$startdir/sddm-theme/theme.conf" \
+    install -Dm644 "$startdir/desktop/sddm-theme/theme.conf" \
         "$pkgdir/usr/share/sddm/themes/minelinux/theme.conf"
-    install -Dm644 "$startdir/sddm-theme/README.md" \
+    install -Dm644 "$startdir/desktop/sddm-theme/README.md" \
         "$pkgdir/usr/share/doc/minelinux-shell/sddm-theme-README.md"
 
     install -d "$pkgdir/etc/sddm.conf.d"
