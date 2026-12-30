@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Check out MLR
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Check out MineLinux desktop source
         uses: actions/checkout@v4
