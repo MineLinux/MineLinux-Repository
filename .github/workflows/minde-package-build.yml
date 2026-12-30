@@ -81,6 +81,15 @@ jobs:
           install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
           install -d -o builder -g builder /tmp/minde-src
           cp -a source/desktop/. /tmp/minde-src/
+          # Verify the staged tree before makepkg can alter its working directories.
+          for required in CMakeLists.txt src/main.cpp src/ShellBridge.cpp src/ShellBridge.h tests/service-bridge-test.cpp; do
+            if [[ ! -f "/tmp/minde-src/$required" ]]; then
+              echo "::error::Staged desktop source is missing: $required"
+              echo "Staged source tree:"
+              find /tmp/minde-src -maxdepth 3 -type f -print | sort
+              exit 1
+            fi
+          done
           install -m644 packages/minelinux-shell/PKGBUILD /tmp/minde-src/PKGBUILD
           # Anchor C++ inputs to the source tree: Qt's executable helper
           # otherwise resolves these relative entries against the build tree.
