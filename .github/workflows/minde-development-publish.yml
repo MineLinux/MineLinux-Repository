@@ -42,7 +42,9 @@ jobs:
           set -Eeuo pipefail
           test -n "$SIGNING_KEY" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_KEY secret"; exit 1; }
           test -n "$SIGNING_KEY_FINGERPRINT" || { echo "::error::Missing MINE_REPOSITORY_SIGNING_FINGERPRINT repository variable"; exit 1; }
-          [[ "$SIGNING_KEY_FINGERPRINT" =~ ^[A-Fa-f0-9]{40,64}$ ]] || { echo "::error::Fingerprint must be a 40- or 64-character hex fingerprint"; exit 1; }
+          SIGNING_KEY_FINGERPRINT="$(printf '%s' "$SIGNING_KEY_FINGERPRINT" | tr -d '[:space:]')"
+          [[ "$SIGNING_KEY_FINGERPRINT" =~ ^[A-Fa-f0-9]{40,64}$ ]] || { echo "::error::Fingerprint must be a 40- or 64-character hex fingerprint (whitespace is trimmed)"; exit 1; }
+          echo "SIGNING_KEY_FINGERPRINT=$SIGNING_KEY_FINGERPRINT" >> "$GITHUB_ENV"
 
       - name: Install build and repository tools
         shell: bash
@@ -114,7 +116,7 @@ jobs:
           install -d -m700 "$GNUPGHOME"
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
           actual="$(gpg --batch --with-colons --fingerprint | awk -F: '$1=="fpr" {print toupper($10); exit}')"
-          expected="$(printf '%s' "$SIGNING_KEY_FINGERPRINT" | tr '[:lower:]' '[:upper:]')"
+          expected="$(printf '%s' "$SIGNING_KEY_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
           test -n "$actual"
           test "$actual" = "$expected" || { echo "::error::Imported key fingerprint does not match configured official fingerprint"; exit 1; }
           printf 'Verified signing key fingerprint: %s\n' "$actual"
