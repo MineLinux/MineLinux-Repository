@@ -23,6 +23,8 @@ jobs:
   build:
     name: Build MineDE Arch package
     runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
     timeout-minutes: 45
     steps:
       - name: Download MineLinux desktop source archive
@@ -38,69 +40,63 @@ jobs:
           test -f source/desktop/PKGBUILD
           test -f source/desktop/CMakeLists.txt
 
-      - name: Build and validate package in clean Arch environment
+      - name: Install build dependencies
         shell: bash
         run: |
           set -Eeuo pipefail
-          mkdir -p "${GITHUB_WORKSPACE}/package-output"
-          docker run --rm \
-            --volume "${GITHUB_WORKSPACE}/source:/src:ro" \
-            --volume "${GITHUB_WORKSPACE}/package-output:/out" \
-            archlinux:base-devel bash -s <<'ARCH_BUILD'
-          set -Eeuo pipefail
-          set -x
-
-          echo "::group::Install build dependencies"
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja \
             qt6-base qt6-declarative qt6-wayland gtk3 \
             labwc foot networkmanager pipewire wireplumber \
-            bluez-utils wlr-randr sddm polkit 2>&1
-          echo "::endgroup::"
+            bluez-utils wlr-randr sddm polkit
 
-          echo "::group::Validate source layout"
+      - name: Validate source layout
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           for required in \
-            /src/desktop/PKGBUILD \
-            /src/desktop/CMakeLists.txt \
-            /src/desktop/src/main.cpp \
-            /src/desktop/src/ShellBridge.cpp \
-            /src/desktop/scripts/mine-update \
-            /src/desktop/session/minelinux.desktop \
-            /src/desktop/session/autostart \
-            /src/desktop/sddm-theme/Main.qml \
-            /src/desktop/sddm-theme/metadata.desktop \
-            /src/desktop/sddm-theme/theme.conf \
-            /src/desktop/sddm-theme/README.md; do
+            source/desktop/PKGBUILD \
+            source/desktop/CMakeLists.txt \
+            source/desktop/src/main.cpp \
+            source/desktop/src/ShellBridge.cpp \
+            source/desktop/scripts/mine-update \
+            source/desktop/session/minelinux.desktop \
+            source/desktop/session/autostart \
+            source/desktop/sddm-theme/Main.qml \
+            source/desktop/sddm-theme/metadata.desktop \
+            source/desktop/sddm-theme/theme.conf \
+            source/desktop/sddm-theme/README.md; do
             test -f "$required" || { echo "Missing required source file: $required"; exit 1; }
           done
-          echo "::endgroup::"
 
-          echo "::group::Build package as unprivileged user"
-          install -d -o 1000 -g 1000 /tmp/minde-src
-          cp -a /src/desktop/. /tmp/minde-src/
-          chown -R 1000:1000 /tmp/minde-src /out
+      - name: Build MineDE package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           useradd --create-home --uid 1000 builder
+          install -d -o builder -g builder "$GITHUB_WORKSPACE/package-output"
+          install -d -o builder -g builder /tmp/minde-src
+          cp -a source/desktop/. /tmp/minde-src/
+          chown -R builder:builder /tmp/minde-src
           su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --noconfirm --cleanbuild'
-          echo "::endgroup::"
-
-          echo "::group::Collect and validate package"
           package_path="$(su builder -s /bin/bash -c 'cd /tmp/minde-src && makepkg --packagelist' | tail -n 1)"
-          printf 'makepkg package path: %s\n' "$package_path"
+          printf 'Package path: %s\n' "$package_path"
           test -n "$package_path"
           test -f "$package_path"
-          cp -v "$package_path" /out/
-          cd /out
+          cp -v "$package_path" "$GITHUB_WORKSPACE/package-output/"
+          chown -R builder:builder "$GITHUB_WORKSPACE/package-output"
+
+      - name: Verify package metadata and SHA-256
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd "$GITHUB_WORKSPACE/package-output"
           package_file="$(find . -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
           test -n "$package_file"
           sha256sum "$package_file" > SHA256SUMS
           sha256sum --check SHA256SUMS
           pacman -Qp --info "$package_file"
-          ls -lah /out
-          echo "::endgroup::"
-          ARCH_BUILD
-
-          test -n "$(find "${GITHUB_WORKSPACE}/package-output" -maxdepth 1 -type f -name '*.pkg.tar.*' -print -quit)"
-          test -s "${GITHUB_WORKSPACE}/package-output/SHA256SUMS"
+          ls -lah
 
       - name: Upload MineDE package build
         uses: actions/upload-artifact@v4
